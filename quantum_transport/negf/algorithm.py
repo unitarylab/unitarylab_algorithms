@@ -6,19 +6,14 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any, Dict
 
-import matplotlib.pyplot as plt
+from .utils.plotting import export_structure, export_ldos, export_current
+from .utils.output import export_circuits
 import numpy as np
 from scipy import sparse
 from unitarylab import Circuit
 from unitarylab.library import solve
 
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class KwantSolvers:
@@ -98,7 +93,7 @@ class KwantSolvers:
         return responses
 
     @staticmethod
-    def solve_unitarylab(A, rhs, *, inverse_tolerance=2e-3):
+    def solve_unitarylab(A, rhs, *, inverse_tolerance=2e-3, backend, device, dtype):
         """构建内置 QSVT，并为各注入态补齐实际执行的态制备线路。"""
         A = A.toarray() if sparse.issparse(A) else np.asarray(A)
         size = 1 << (len(A) - 1).bit_length()
@@ -108,7 +103,7 @@ class KwantSolvers:
         e0[0] = 1
         epsilon, error = KwantSolvers._unitarylab_epsilon(padded, inverse_tolerance)
         result = solve(padded, e0, method="qsvt", epsilon=epsilon,
-                       backend="numpy", dtype=np.complex128, logging=False)
+                       backend=backend, dtype=dtype, logging=False, device=device)
         circuit = result.circuit
         system_qubits = list(range(size.bit_length() - 1))
         circuits = []
@@ -120,7 +115,7 @@ class KwantSolvers:
             display_circuit.initialize(state[:size], system_qubits)
             display_circuit.append(circuit, list(range(circuit.get_num_qubits())))
             circuits.append(display_circuit)
-            return display_circuit.execute(backend="numpy", dtype=np.complex128).state
+            return display_circuit.execute(backend=backend, dtype=dtype, device=device).state
 
         responses = KwantSolvers._solve_input_states(
             rhs, evolve, 1 << circuit.get_num_qubits(), result.scaling_factor)
@@ -179,7 +174,7 @@ class NEGFAlgorithm(BaseAlgorithm):
         super().__init__(name="NEGF", prefix="NEGF", text_mode=text_mode, algo_dir=algo_dir)
 
     def run(self, L: int = 4, W: int = 4, a: float = 1.0, t: float = 1.0,
-            inverse_tolerance: float = 2e-3) -> Dict[str, Any]:
+            inverse_tolerance: float = 2e-3, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """Preserve the source NEGF flow and return its observables and files."""
         import kwant
 
@@ -257,12 +252,7 @@ class NEGFAlgorithm(BaseAlgorithm):
 
         # 导出散射区及左右引线连接结构，不在 notebook 中展示。
         # 用 Kwant 内置绘图显示每侧引线的 4 个晶胞，红色渐淡表示半无限延伸。
-        fig = kwant.plot(fsyst, num_lead_cells=4, site_size=0.25,
-                         hop_lw=0.08, lead_color="red", lead_site_size=0.25,
-                         lead_hop_lw=0.08, colorbar=False, show=False)
-        structure_path = output_dir / "kwant_square_system.png"
-        fig.savefig(structure_path, dpi=200, bbox_inches="tight")
-        plt.close(fig)
+        structure_path = export_structure(fsyst, output_dir)
         print(f"step3 图片文件导出到：{structure_path}")
 
 
@@ -309,7 +299,7 @@ class NEGFAlgorithm(BaseAlgorithm):
         print("step5: unitarylab QSVT 求解左右引线的注入方程")
         injection_responses, circuits, scaling_factor, epsilon, error = (
             KwantSolvers.solve_unitarylab(
-                A, injection_rhs, inverse_tolerance=inverse_tolerance)
+                A, injection_rhs, inverse_tolerance=inverse_tolerance, backend=backend, device=device, dtype=dtype)
         )
 
         # 按左右通道拆分响应；实际线路残差独立于多项式误差报告。
@@ -344,39 +334,6 @@ class NEGFAlgorithm(BaseAlgorithm):
 
         print(f"透射率 T = {transmission:.12f}")
 
-
-
-
-        def export_ldos(fsyst, ldos, output_dir):
-            """使用 Kwant 原生格点映射绘制 LDOS，返回 PNG 路径。"""
-            fig = kwant.plotter.map(
-                fsyst, ldos, cmap="Reds", oversampling=1,
-                vmin=0, vmax=float(ldos.max()), show=False, fig_size=(5, 4.5),
-            )
-            fig.axes[0].set_title("LDOS")
-            path = output_dir / "kwant_square_ldos.png"
-            fig.savefig(path, dpi=200, bbox_inches="tight")
-            plt.close(fig)
-            return path
-
-
-        def export_current(fsyst, bond_current, output_dir):
-            """使用 Kwant 原生电流流线绘图，返回 PNG 路径。"""
-            fig, ax = plt.subplots(figsize=(5, 4.5))
-            kwant.plotter.current(
-                fsyst, bond_current, relwidth=0.12,
-                ax=ax, show=False, colorbar=False,
-            )
-            ax.set_title("Current")
-            ax.set_aspect("equal")
-            path = output_dir / "kwant_square_current.png"
-            fig.savefig(path, dpi=200, bbox_inches="tight")
-            plt.close(fig)
-            return path
-
-
-
-
         ldos_path = export_ldos(fsyst, ldos, output_dir)
         current_path = export_current(fsyst, bond_current, output_dir)
         print(f"step6 LDOS 图片导出到：{ldos_path}")
@@ -395,23 +352,9 @@ class NEGFAlgorithm(BaseAlgorithm):
             "system_size": A.shape[0],
         })
         # 保存实际执行的各注入线路；第一个通道使用框架的主线路字段。
-        circuit_paths = []
-        qasm_paths = []
-        qasm_export_errors = []
-        for j, circuit in enumerate(circuits):
-            name = "negf_circuit" if j == 0 else f"negf_circuit_{j + 1}"
-            circuit_path = self.save_circuit(circuit, name=name)
-            circuit_paths.append(circuit_path)
-            path = Path(circuit_path).with_suffix(".qasm")
-            try:
-                qasm = circuit.to_qasm2(transpile=True)
-            except NotImplementedError as exc:
-                qasm_export_errors.append({"circuit": name, "reason": str(exc)})
-                self.log(f"  QASM2 未导出（{name}）：{exc}")
-                continue
-            path.write_text(qasm, encoding="utf-8")
-            qasm_paths.append(str(path))
-            self.log(f"  QASM2 circuit saved: {path}")
+        circuit_paths, qasm_paths, qasm_export_errors = export_circuits(
+            circuits, self.save_circuit, self.log
+        )
 
         self.update_output({"qasm_export_errors": qasm_export_errors})
         self.status = "success"

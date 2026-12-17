@@ -14,6 +14,11 @@ This module provides quantum algorithms including:
     - Amplitude Amplification Algorithm
     - Amplitude Estimation Algorithm
     - Quantum Phase Estimation Algorithm
+    - Fast Quantum Gradient Estimation Algorithm
+    - Qubitization Quantum Phase Estimation Algorithm
+    - Oblivious Amplitude Amplification Algorithm
+    - Classical Shadow Tomography Algorithm
+    - Quantum Teleportation Algorithm
 - Linear Algebra algorithms
     - AQC Algorithm
     - HHL Algorithm
@@ -21,6 +26,7 @@ This module provides quantum algorithms including:
     - QFT Algorithm
     - QSP Algorithm
     - QSVT(QLSA) Algorithm
+    - Schrödingerized Linear Solver
     - VQLS Algorithm
 - Hamiltonian Simulation algorithms
     - Trotter Algorithm
@@ -40,6 +46,9 @@ This module provides quantum algorithms including:
     - VQC Algorithm
     - CVQNN Algorithm
     - Ising Algorithm
+    - VarQITE Algorithm
+    - Quantum Autoencoder Algorithm
+    - Quantum Support Vector Machine Algorithm
 - Schrödingerization algorithms
     - Heat Equation Algorithm
     - Advection Equation Algorithm
@@ -62,7 +71,7 @@ from importlib.metadata import version, PackageNotFoundError
 try:
     __version__ = version("unitarylab_algorithms")
 except PackageNotFoundError:
-    __version__ = "1.1.13"
+    __version__ = "1.1.14"
 
 
 from .cryptology import *
@@ -89,6 +98,11 @@ __all__ = [
     "AmplitudeEstimationAlgorithm",
     "GroverAlgorithm",
     "QPEAlgorithm",
+    "FastGradientEstimationAlgorithm",
+    "QubitizationQPEAlgorithm",
+    "ObliviousAmplitudeAmplificationAlgorithm",
+    "ClassicalShadowTomographyAlgorithm",
+    "QuantumTeleportationAlgorithm",
 
     # Hamiltonian Simulation
     "TrotterAlgorithm",
@@ -104,6 +118,7 @@ __all__ = [
     "QFTAlgorithm",
     "QSPAlgorithm",
     "QSVTLinearSolverAlgorithm",
+    "SchroAlgorithm",
     "VQLSAlgorithm",
 
     # Quantum Chemistry
@@ -120,6 +135,9 @@ __all__ = [
     "VQCAlgorithm",
     "FermiHubbardVQEAlgorithm",
     "IsingAlgorithm",
+    "VarQITEAlgorithm",
+    "QuantumAutoencoderAlgorithm",
+    "QuantumSupportVectorMachineAlgorithm",
 
     # Schrödingerization
     "HeatEquationAlgorithm",

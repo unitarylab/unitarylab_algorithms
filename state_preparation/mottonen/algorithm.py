@@ -11,15 +11,7 @@ from typing import Any, Dict, Optional
 import numpy as np
 from unitarylab.core import Circuit
 
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 
@@ -49,7 +41,7 @@ class MottonenAlgorithm(BaseAlgorithm):
         Psi,
         target_qubits: int,
         target_error: float = 1e-6,
-        backend='torch',
+        backend='cpp',
         device='cpu',
         dtype=np.complex128,
     ) -> Dict[str, Any]:

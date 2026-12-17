@@ -2,21 +2,12 @@ import time
 import os
 import numpy as np
 import torch
-import matplotlib.pyplot as plt
-import networkx as nx
+from .utils.output import generate_outputs
 from scipy.optimize import minimize
 from typing import Dict, Any, List
 
 from unitarylab import Circuit
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class QAOAAlgorithm(BaseAlgorithm):
@@ -68,7 +59,7 @@ class QAOAAlgorithm(BaseAlgorithm):
         return qc
 
     def run(self, edges: List = None, n: int = 6, layers: int = 4, 
-            max_iter: int = 100, backend='torch', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
+            max_iter: int = 100, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """Execute the QAOA training workflow.
 
         Parameters:
@@ -140,19 +131,7 @@ class QAOAAlgorithm(BaseAlgorithm):
         return self._build_return_dict(True, circuit_path, paths, qc_draw)
 
     def _generate_outputs(self, edges, best_bits, history, qc_draw, n_qubits, algo_dir):
-        paths = []
-        p_circ = os.path.abspath(os.path.join(algo_dir, "QAOA_Circuit.svg"))
-        qc_draw.draw(filename=p_circ);
-        p_loss = os.path.abspath(os.path.join(algo_dir, "QAOA_Convergence.svg"))
-        plt.figure(figsize=(6, 4)); plt.plot(history, color='#3498db', lw=2)
-        plt.title("Energy Convergence"); plt.savefig(p_loss); plt.close(); paths.append(p_loss)
-        p_res = os.path.abspath(os.path.join(algo_dir, "MaxCut_Solution.svg"))
-        g = nx.Graph(); g.add_edges_from(edges)
-        colors = ["#3498db" if best_bits[i] == "0" else "#e74c3c" for i in range(n_qubits)]
-        plt.figure(figsize=(8, 6)); pos = nx.spring_layout(g)
-        nx.draw(g, pos, node_color=colors, with_labels=True, node_size=800, font_color='white')
-        plt.savefig(p_res); plt.close(); paths.append(p_res)
-        return p_circ, paths
+        return generate_outputs(edges, best_bits, history, qc_draw, n_qubits, algo_dir)
 
 
 def test(edges = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 4], [1, 5]], n = 6, layers = 4, max_iter = 60):

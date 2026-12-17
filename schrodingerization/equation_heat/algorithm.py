@@ -18,14 +18,7 @@ import numpy as np
 
 
 
-try:
-    from ..base import BaseAlgorithm, create_algorithm_logger
-except ImportError:
-    # 单独运行时，将 app/algorithms 目录加入 sys.path，使 base 模块可被找到
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from base import BaseAlgorithm, create_algorithm_logger
+from ..base import BaseAlgorithm, create_algorithm_logger
  
 
 # -------------------------
@@ -73,7 +66,7 @@ class HeatEquationAlgorithm(BaseAlgorithm):
         - Block: Block coding method
     """
 
-    def run(self, params = None, algo_dir: str = None, backend='torch', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
+    def run(self, params = None, algo_dir: str = None, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """
         Execute the algorithm to solve the heat equation
 
@@ -211,7 +204,7 @@ class HeatEquationAlgorithm(BaseAlgorithm):
             },
         }
 
-    def _solve_trotter(self, eq, backend='torch', device='cpu', dtype=np.complex128):
+    def _solve_trotter(self, eq, *, backend, device, dtype):
         from unitarylab.library.equation.schrodingerization import schro_trotter as schro
         from unitarylab.library.equation.differential_operator import TDiff
 
@@ -261,7 +254,7 @@ class HeatEquationAlgorithm(BaseAlgorithm):
         self.logger.info(f"- Total time steps: {Nt}")
 
         start_time = time.time()
-        u, qc = schro(u0=u0, H1=H1, H2=H2, Nt=Nt, na=na, R=R, order=order, point=point)
+        u, qc = schro(u0=u0, H1=H1, H2=H2, Nt=Nt, na=na, R=R, order=order, point=point, backend=backend, device=device, dtype=dtype)
         end_time = time.time()
 
         self.logger.info(f"- Actual computation time: {end_time - start_time:.4f} seconds")

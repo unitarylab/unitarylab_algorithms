@@ -6,15 +6,7 @@ from typing import Dict, Any, List, Optional
 
 # Import core project components
 from unitarylab.core import Circuit, Register
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class AmplitudeAmplificationAlgorithm(BaseAlgorithm):
@@ -35,7 +27,7 @@ class AmplitudeAmplificationAlgorithm(BaseAlgorithm):
         super().__init__(name="Amplitude Amplification Algorithm", prefix="AA", text_mode=text_mode, algo_dir=algo_dir)
 
     def run(self, U: Circuit, good_zero_qubits: List[int], p: float, 
-            reps: Optional[int] = None, backend='torch', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
+            reps: Optional[int] = None, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """
         Run the amplitude amplification algorithm.
 

@@ -12,19 +12,11 @@ import random
 from time import perf_counter
 from typing import Any, Dict, Iterable
 
+import numpy as np
+
 from unitarylab import Circuit, ClassicalRegister, Register
 
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    import sys
-
-    _algorithms_dir = os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    )
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 def bitstring(bits: Iterable[int]) -> str:
@@ -69,12 +61,13 @@ def make_hs_circuit(shift: Iterable[int], *, measure: bool = False) -> Circuit:
 
 
 def sample_circuit(
-    circuit: Circuit, shots: int = 100, *, backend: str = "numpy", seed: int = 42
+    circuit: Circuit, shots: int = 100, *, seed: int = 42,
+    backend, device, dtype,
 ) -> Counter:
     """Execute once and sample the final state."""
     if circuit.has_measurement:
         raise ValueError("sample_circuit requires a circuit without measurements")
-    result = circuit.execute(backend=backend, device="cpu", seed=seed)
+    result = circuit.execute(backend=backend, device=device, seed=seed, dtype=dtype)
     return Counter(outcome[::-1] for outcome in result.sample(shots=shots, seed=seed))
 
 
@@ -99,8 +92,9 @@ class HiddenShiftAlgorithm(BaseAlgorithm):
         shift: str = "",
         shots: int = 100,
         seed: int = 41,
-        backend: str = "numpy",
+        backend: str = 'cpp',
         measurement_mode: str = "sample",
+        device='cpu', dtype=np.complex128,
     ) -> Dict[str, Any]:
         """Run the hidden-shift circuit and return the standardized result."""
         qubits, shots, seed = int(qubits), int(shots), int(seed)
@@ -108,8 +102,8 @@ class HiddenShiftAlgorithm(BaseAlgorithm):
         backend, measurement_mode = str(backend), str(measurement_mode)
         if shots <= 0 or seed < 0:
             raise ValueError("shots must be positive and seed must be non-negative")
-        if backend not in ("numpy", "torch"):
-            raise ValueError("backend must be 'numpy' or 'torch'")
+        if backend not in ("numpy", "torch", "cpp"):
+            raise ValueError("backend must be 'numpy', 'torch' or 'cpp'")
         if measurement_mode not in ("sample", "execute"):
             raise ValueError("measurement_mode must be 'sample' or 'execute'")
         if shift:
@@ -139,10 +133,11 @@ class HiddenShiftAlgorithm(BaseAlgorithm):
         built = perf_counter()
         self.log("Stage 2/3: Executing and sampling...")
         if measurement_mode == "sample":
-            frequencies = sample_circuit(circuit, shots, backend=backend, seed=seed)
+            frequencies = sample_circuit(circuit, shots, backend=backend, seed=seed, device=device, dtype=dtype)
         else:
             result = circuit.execute(
-                backend=backend, device="cpu", shots=shots, seed=seed
+                backend=backend, device=device, shots=shots, seed=seed,
+                dtype=dtype,
             )
             frequencies = Counter(
                 {outcome[::-1]: count for outcome, count in result.counts.items()}
@@ -175,12 +170,11 @@ def test(
     shift="",
     shots=100,
     seed=41,
-    backend="numpy",
     measurement_mode="sample",
 ):
     """Standard test entry point."""
     algorithm = HiddenShiftAlgorithm(text_mode="legacy")
-    return algorithm.run(qubits, shift, shots, seed, backend, measurement_mode)
+    return algorithm.run(qubits, shift, shots, seed, measurement_mode=measurement_mode)
 
 
 if __name__ == "__main__":
@@ -188,6 +182,5 @@ if __name__ == "__main__":
     shift = ""  # [PARAM]
     shots = 100  # [PARAM]
     seed = 41  # [PARAM]
-    backend = "numpy"  # [PARAM]
     measurement_mode = "sample"  # [PARAM]
-    test(qubits, shift, shots, seed, backend, measurement_mode)
+    test(qubits, shift, shots, seed, measurement_mode=measurement_mode)

@@ -11,20 +11,12 @@ import os
 import tempfile
 import time
 
-import matplotlib.pyplot as plt
+from .utils.output import generate_outputs
 import numpy as np
 
 from unitarylab import Circuit
 
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:  # pragma: no cover - supports direct script execution
-    import sys
-
-    _algorithms_dir = Path(__file__).resolve().parents[2]
-    if str(_algorithms_dir) not in sys.path:
-        sys.path.insert(0, str(_algorithms_dir))
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 from unitarylab.library.fermi_hubbard.fermi_hubbard_pauli import (
     fermi_hubbard_hamiltonian,
@@ -111,16 +103,14 @@ def run_pauli_vqe(
     max_iter: int = 150,
     seed: int = 7,
     algo_dir: str | None = None,
-    backend: str = "torch",
-    device: str = "cpu",
-    dtype=np.complex128,
+    backend, device, dtype,
 ) -> PauliVQEResult:
     """Run VQE for a Pauli Hamiltonian expression and return core results."""
     _validate_positive_integer("layers", layers)
     _validate_positive_integer("max_iter", max_iter)
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise TypeError("seed must be an integer")
-    _check_unitarylab_environment()
+    _check_unitarylab_environment(backend=backend, device=device, dtype=dtype)
 
     terms = parse_pauli_expression(pauli_expression)
     number_of_qubits = len(next(iter(terms)))
@@ -168,6 +158,7 @@ def run_pauli_vqe(
             hamiltonian=np.asarray(
                 unitarylab_hamiltonian, dtype=np.complex128
             ),
+            backend=backend, device=device, dtype=dtype,
         )
         if official_result.get("status") != "ok":
             raise RuntimeError("VQEAlgorithm.run() did not report success")
@@ -248,20 +239,20 @@ def _validate_positive_integer(name: str, value: int) -> None:
         raise ValueError(f"{name} must be a positive integer")
 
 
-def _check_unitarylab_environment() -> None:
+def _check_unitarylab_environment(*, backend, device, dtype) -> None:
     global _ENVIRONMENT_CHECKED
     if _ENVIRONMENT_CHECKED:
         return
     circuit = Circuit(1)
     circuit.x(0)
-    state = circuit.execute().state
+    state = circuit.execute(backend=backend, device=device, dtype=dtype).state
     if state.shape != (2,) or abs(state[1] - 1.0) >= 1e-6:
         raise RuntimeError(
             "UnitaryLab default simulator returned an unexpected state"
         )
     two_qubit = Circuit(2)
     two_qubit.x(0)
-    two_qubit_state = np.asarray(two_qubit.execute().state)
+    two_qubit_state = np.asarray(two_qubit.execute(backend=backend, device=device, dtype=dtype).state)
     index = int(np.argmax(np.abs(two_qubit_state)))
     if index != 1:
         raise RuntimeError(
@@ -316,6 +307,7 @@ def _run_vqe_algorithm(
     max_iter: int,
     seed: int,
     hamiltonian: np.ndarray,
+    backend, device, dtype,
 ):
     try:
         return algorithm.run(
@@ -325,8 +317,9 @@ def _run_vqe_algorithm(
             seed=seed,
             hamiltonian=hamiltonian,
             normalize=False,
-            device="cpu",
-            dtype=np.complex128,
+            backend=backend,
+            device=device,
+            dtype=dtype,
         )
     except TypeError as error:
         message = str(error)
@@ -343,6 +336,7 @@ def _run_vqe_algorithm(
             seed=seed,
             hamiltonian=hamiltonian,
             normalize=False,
+            backend=backend, device=device, dtype=dtype,
         )
 
 
@@ -378,8 +372,8 @@ class FermiHubbardVQEAlgorithm(BaseAlgorithm):
         max_iter: int = 1000,
         seed: int = 7,
         measure_shots: int = 10000,
-        backend: str = "torch",
-        device: str = "cpu",
+        backend: str = 'cpp',
+        device: str = 'cpu',
         dtype = np.complex128,
     ) -> Dict[str, Any]:
         """Execute the standard Fermi-Hubbard VQE workflow."""
@@ -485,28 +479,7 @@ class FermiHubbardVQEAlgorithm(BaseAlgorithm):
         return self._build_return_dict(True, circuit_path, plot_paths, vqe_result.circuit)
 
     def _generate_outputs(self, vqe_result):
-        circuit_path = os.path.abspath(
-            os.path.join(self.algo_dir, "Fermi_Hubbard_VQE_Circuit.svg")
-        )
-        vqe_result.circuit.draw(filename=circuit_path)
-
-        convergence_path = os.path.abspath(
-            os.path.join(self.algo_dir, "Fermi_Hubbard_VQE_Convergence.svg")
-        )
-        plt.figure(figsize=(6, 4))
-        plt.plot(vqe_result.convergence, color="#3498db", lw=2)
-        plt.xlabel("Evaluation")
-        plt.ylabel("Energy")
-        plt.title("Fermi-Hubbard VQE Energy Convergence")
-        plt.tight_layout()
-        plt.savefig(convergence_path)
-        plt.close()
-
-        parameters_path = os.path.abspath(
-            os.path.join(self.algo_dir, "Fermi_Hubbard_VQE_Parameters.npy")
-        )
-        np.save(parameters_path, vqe_result.parameters)
-        return circuit_path, [convergence_path, parameters_path]
+        return generate_outputs(vqe_result, self.algo_dir)
 
 
 def _load_params(params: Dict[str, Any] | str | None) -> Dict[str, Any]:

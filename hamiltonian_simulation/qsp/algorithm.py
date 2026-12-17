@@ -10,15 +10,7 @@ from scipy.special import jn
 from unitarylab import Register, Circuit
 from unitarylab.library import block_encode
 from unitarylab.library._qsp import QSP
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class QSPHSAlgorithm(BaseAlgorithm):
@@ -38,7 +30,7 @@ class QSPHSAlgorithm(BaseAlgorithm):
 
         super().__init__(name="QSP Hamiltonian Simulation Algorithm", prefix="QSP_HS", text_mode=text_mode, algo_dir=algo_dir)
 
-    def run(self, H: np.ndarray, t: float, error: float, degree: int = 15, beta: float = 0.7, backend='torch', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
+    def run(self, H: np.ndarray, t: float, error: float, degree: int = 15, beta: float = 0.7, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """
         Initialize the QSP simulator.
 
