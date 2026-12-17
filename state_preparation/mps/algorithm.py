@@ -29,15 +29,7 @@ from typing import Any, Dict, Optional
 
 from unitarylab.core import Circuit
 
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class MPSAlgorithm(BaseAlgorithm):
@@ -66,7 +58,7 @@ class MPSAlgorithm(BaseAlgorithm):
         right_canonicalize: bool = False,
         mps_max_bond_dim: Optional[int] = None,
         rng_seed: int = 42,
-        backend='torch',
+        backend='cpp',
         device='cpu',
         dtype=np.complex128,
     ) -> Dict[str, Any]:

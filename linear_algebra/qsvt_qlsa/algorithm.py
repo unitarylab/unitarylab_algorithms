@@ -9,15 +9,7 @@ from typing import Dict, Any, List
 from numpy.polynomial.chebyshev import chebval
 from unitarylab.core import Circuit, Register
 from unitarylab.library.linear_solver import QSVTSolver
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class QSVTLinearSolverAlgorithm(BaseAlgorithm):
@@ -34,7 +26,7 @@ class QSVTLinearSolverAlgorithm(BaseAlgorithm):
 
         super().__init__(name="QSVT Linear Solver", prefix="QSVT_QLSA", text_mode=text_mode, algo_dir=algo_dir)
 
-    def run(self, A, b, epsilon, backend='torch', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
+    def run(self, A, b, epsilon, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """
         Execute the main flow of the QSVT-based linear solver.
 

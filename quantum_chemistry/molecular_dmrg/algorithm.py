@@ -8,7 +8,6 @@ from pathlib import Path
 import numpy as np
 
 from ...algo_base import BaseAlgorithm
-from unitarylab.library.chemistry import Molecule, MolecularDMRGWorkflow
 
 ALGORITHM_DIRECTORY = Path(__file__).resolve().parent
 MOLECULES_DIRECTORY = ALGORITHM_DIRECTORY / "molecules"
@@ -53,10 +52,12 @@ class MolecularDMRGAlgorithm(BaseAlgorithm):
         cutoff: float = 1e-8,
         shots: int = 10_000,
         seed: int | None = 2077,
-        backend: str = "torch",
-        device: str = "cpu",
+        backend: str = 'cpp',
+        device: str = 'cpu',
         dtype=np.complex128,
     ):
+        from unitarylab.library.chemistry import Molecule, MolecularDMRGWorkflow
+
         xyz_path = _resolve_xyz_file(xyz_file)
         resolved_dtype = np.dtype(dtype).type
         output_directory = Path(self.algo_dir) / OUTPUT_DIRECTORY

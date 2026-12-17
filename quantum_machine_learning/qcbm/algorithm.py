@@ -2,19 +2,11 @@ import time
 import os
 import numpy as np
 import torch
-import matplotlib.pyplot as plt
+from .utils.plotting import generate_all_outputs
 from typing import Dict, Any, List
 
 from unitarylab import Circuit
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class QCBMAlgorithm(BaseAlgorithm):
@@ -31,16 +23,13 @@ class QCBMAlgorithm(BaseAlgorithm):
 
         super().__init__(name="QCBM Algorithm", prefix="QCBM", text_mode=text_mode, algo_dir=algo_dir)
 
-        self.backend = 'torch'
-        self.device = 'cpu'
-        self.dtype = np.complex128
 
         torch.manual_seed(42)
         np.random.seed(42)
         torch.set_default_dtype(torch.float64)
 
     def run(self, n: int = 4, layers: int = 4, epochs: int = 40, 
-            lr: float = 0.1, backend='torch', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
+            lr: float = 0.1, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """Execute the QCBM training workflow.
 
         Parameters:
@@ -123,36 +112,8 @@ class QCBMAlgorithm(BaseAlgorithm):
 
     def _generate_all_outputs(self, n, target, final, history, algo_dir):
         """Generate and save convergence, distribution, and sampling plots."""
-        paths = []
-        rows, cols = self._bas_grid_shape(n)
-        # 1. Loss curve
-        p_loss = os.path.abspath(os.path.join(algo_dir, "QCBM_Loss.svg"))
-        plt.figure(figsize=(6, 4)); plt.plot(history, color='#e67e22', lw=2)
-        plt.title("QCBM KL Loss Convergence"); plt.savefig(p_loss); plt.close()
-        paths.append(p_loss)
-
-        # 2. Distribution comparison
-        p_dist = os.path.abspath(os.path.join(algo_dir, "QCBM_Distribution.svg"))
-        plt.figure(figsize=(10, 5)); x = np.arange(len(target))
-        plt.bar(x - 0.2, target, 0.4, label='Target', alpha=0.4)
-        plt.bar(x + 0.2, final, 0.4, label='QCBM Learned', color='#3498db')
-        plt.legend(); plt.savefig(p_dist); plt.close()
-        paths.append(p_dist)
-
-        # 3. Sampling patterns (structured grid)
-        p_samples = os.path.abspath(os.path.join(algo_dir, "QCBM_Samples.svg"))
-        samples = np.random.choice(np.arange(len(final)), size=12, p=final/final.sum())
-        fig = plt.figure(figsize=(15, 5))
-        for i, s in enumerate(samples):
-            ax = fig.add_subplot(3, 4, i+1)
-            grid = np.array([int(b) for b in f"{int(s):0{n}b}"]).reshape(rows, cols)
-            ax.imshow(grid, cmap='binary', vmin=0, vmax=1, interpolation='nearest')
-            ax.set_xticks(np.arange(-.5, cols, 1), minor=True); ax.set_yticks(np.arange(-.5, rows, 1), minor=True)
-            ax.grid(which='minor', color='gray', linestyle='-', linewidth=0.5)
-            ax.set_xticks([]); ax.set_yticks([]); ax.set_title(f"State: {s}")
-        plt.tight_layout(); plt.savefig(p_samples); plt.close()
-        paths.append(p_samples)
-        return paths
+        grid_shape = self._bas_grid_shape(n)
+        return generate_all_outputs(n, target, final, history, algo_dir, grid_shape)
 
     def _validate_run_params(self, n, layers, epochs, lr):
         if not isinstance(n, int) or n <= 0:

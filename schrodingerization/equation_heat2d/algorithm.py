@@ -59,7 +59,7 @@ class Heat2dEquationAlgorithm(BaseAlgorithm):
     - Block: Block coding method
     """
 
-    def run(self, params = None, algo_dir: str = None, backend='torch', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
+    def run(self, params = None, algo_dir: str = None, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """
         Execute the algorithm to solve the heat equation
 
@@ -195,7 +195,7 @@ class Heat2dEquationAlgorithm(BaseAlgorithm):
             },
         }
 
-    def _solve_trotter(self, eq, backend='torch', device='cpu', dtype=np.complex128):
+    def _solve_trotter(self, eq, *, backend, device, dtype):
         from unitarylab.library.equation.schrodingerization import schro_trotter as schro
         from unitarylab.library.equation.differential_operator import TDiff
 
@@ -254,7 +254,7 @@ class Heat2dEquationAlgorithm(BaseAlgorithm):
         self.logger.info(f"- Total time steps: {Nt}")
 
         start_time = time.time()
-        u, qc = schro(u0=u0, H1=H1, H2=H2, Nt=Nt, na=na, R=R, order=order, point=point, device=device)
+        u, qc = schro(u0=u0, H1=H1, H2=H2, Nt=Nt, na=na, R=R, order=order, point=point, backend=backend, device=device, dtype=dtype)
         u = u.reshape((Nx, Nx))
         end_time = time.time()
 

@@ -5,15 +5,7 @@ from typing import Dict, Any, List, Optional
 
 # Import core project components
 from unitarylab.core import Circuit, Register
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class HadamardTestAlgorithm(BaseAlgorithm):
@@ -37,8 +29,7 @@ class HadamardTestAlgorithm(BaseAlgorithm):
             prepare_psi: Optional[Circuit] = None, 
             prepare_phi: Optional[Circuit] = None,
             imag: bool = False, 
-            shots: int = 20000, backend='torch', device='cpu', dtype=np.complex128
-            ) -> Dict[str, Any]:
+            shots: int = 20000, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """
         Execute the Hadamard Test main workflow, supporting expectation value estimation, state overlap test, and single-qubit phase estimation.
         

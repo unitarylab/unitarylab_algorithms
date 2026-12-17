@@ -4,15 +4,7 @@ import os
 from typing import Dict, Any, List, Tuple, Union
 from scipy.linalg import expm
 from unitarylab.library.hamiltonian import hamiltonian_simulation
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class CartanDecompositionAlgorithm(BaseAlgorithm):
@@ -29,7 +21,7 @@ class CartanDecompositionAlgorithm(BaseAlgorithm):
 
         super().__init__(name="Cartan Algorithm", prefix="CARTAN", text_mode=text_mode, algo_dir=algo_dir)
 
-    def run(self, H: Union[np.ndarray, list], t: float, error: float, backend: str = "torch", device: str = "cpu", dtype=np.complex128, **kwargs: Any):
+    def run(self, H: Union[np.ndarray, list], t: float, error: float, backend: str = 'cpp', device: str = 'cpu', dtype=np.complex128, **kwargs: Any):
         """
         Initialize a Cartan-Lax simulator.
 

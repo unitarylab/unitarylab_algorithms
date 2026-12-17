@@ -21,17 +21,7 @@ from unitarylab.library.pauli_operator import (
     pauli_string_evolution,
 )
 
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    import sys
-
-    _algorithms_dir = os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    )
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 @dataclass
@@ -200,26 +190,7 @@ def parse_times(times, model: GluedTreesModel) -> np.ndarray:
     return array
 
 
-def plot_results(report, filepath: str) -> None:
-    """Save exit-state probability versus evolution time."""
-    import matplotlib  # pylint: disable=import-outside-toplevel
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt  # pylint: disable=import-outside-toplevel
-
-    rows = report["rows"]
-    figure, axis = plt.subplots(figsize=(8, 4.5), constrained_layout=True)
-    axis.plot(
-        [row["time"] for row in rows],
-        [row["sampled_probability"] for row in rows],
-        "o-",
-    )
-    axis.set(xlabel="Evolution time", ylabel="Exit-state probability (sampled)")
-    axis.set_title(
-        f"Glued Trees: {report['qubits']} qubits, exit |{report['exit_bits']}>"
-    )
-    figure.savefig(filepath, dpi=160)
-    plt.close(figure)
+from .utils.plotting import plot_results
 
 
 class GluedTreesAlgorithm(BaseAlgorithm):
@@ -245,8 +216,9 @@ class GluedTreesAlgorithm(BaseAlgorithm):
         repetitions: int = 10,
         order: int = 1,
         max_terms=None,
-        backend: str = "numpy",
+        backend: str = 'cpp',
         times=None,
+        device='cpu', dtype=np.complex128,
     ) -> Dict[str, Any]:
         """Run the Glued Trees time scan and return standardized artifacts."""
         qubits, seed = int(qubits), int(seed)
@@ -255,8 +227,8 @@ class GluedTreesAlgorithm(BaseAlgorithm):
         backend = str(backend)
         if shots <= 0 or repetitions <= 0 or seed < 0:
             raise ValueError("shots/repetitions must be positive; seed non-negative")
-        if backend not in ("numpy", "torch"):
-            raise ValueError("backend must be 'numpy' or 'torch'")
+        if backend not in ("numpy", "torch", "cpp"):
+            raise ValueError("backend must be 'numpy', 'torch' or 'cpp'")
         self.update_input(
             {
                 "Qubits": qubits,
@@ -291,7 +263,7 @@ class GluedTreesAlgorithm(BaseAlgorithm):
                 order=order,
             )
             built = perf_counter()
-            result = circuit.execute(backend=backend, device="cpu", seed=seed + index)
+            result = circuit.execute(backend=backend, device=device, seed=seed + index, dtype=dtype)
             executed = perf_counter()
             counts = Counter(result.sample(shots=shots, seed=seed + index))
             sampled = perf_counter()
@@ -360,14 +332,11 @@ def test(
     repetitions=10,
     order=1,
     max_terms=None,
-    backend="numpy",
     times=None,
 ):
     """Standard test entry point."""
     algorithm = GluedTreesAlgorithm(text_mode="legacy")
-    return algorithm.run(
-        qubits, seed, shots, repetitions, order, max_terms, backend, times
-    )
+    return algorithm.run(qubits, seed, shots, repetitions, order, max_terms, times=times)
 
 
 if __name__ == "__main__":
@@ -377,6 +346,5 @@ if __name__ == "__main__":
     repetitions = 10  # [PARAM]
     order = 1  # [PARAM]
     max_terms = None  # [PARAM]
-    backend = "numpy"  # [PARAM]
     times = ""  # [PARAM]
-    test(qubits, seed, shots, repetitions, order, max_terms, backend, times)
+    test(qubits, seed, shots, repetitions, order, max_terms, times=times)

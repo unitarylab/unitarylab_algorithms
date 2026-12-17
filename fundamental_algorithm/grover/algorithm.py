@@ -6,15 +6,7 @@ from typing import Dict, Any, List, Optional
 
 # Import core project components
 from unitarylab.core import Circuit, Register
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class GroverAlgorithm(BaseAlgorithm):
@@ -33,7 +25,7 @@ class GroverAlgorithm(BaseAlgorithm):
         super().__init__(name="Grover Algorithm", prefix="GROVER", text_mode=text_mode, algo_dir=algo_dir)
 
 
-    def run(self, n:int, target:str, backend='torch', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
+    def run(self, n:int, target:str, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """
         Modifiable input parameters:
              - n: Number of qubits in the data register (integer)
@@ -58,9 +50,9 @@ class GroverAlgorithm(BaseAlgorithm):
             U.h(q)
         p = 1.0 / (2 ** n)
 
-        # good_zero_qubits: 目标态对应位为 '0' 的比特索引
+        # target 按高位到低位书写，反转后与 q0、q1、... 的控制位顺序对应
         target_qubits_index = [i for i in range (n)]
-        target_qubits_value = [int(char) for char in target]
+        target_qubits_value = [int(char) for char in reversed(target)]
 
         n_data = U.get_num_qubits()
         ancilla = n_data  # Ancilla qubit at the last position

@@ -23,15 +23,7 @@ _MAX_OPTIMIZATION_RESTARTS = 4
 _MAX_OPTIMIZATION_ITERATIONS = 800
 _GRADIENT_SHIFT = np.pi / 2.0
 
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class PauliAlgorithm(BaseAlgorithm):
@@ -55,7 +47,7 @@ class PauliAlgorithm(BaseAlgorithm):
         Psi,
         target_qubits: int,
         target_error: float = 1e-6,
-        backend='torch',
+        backend='cpp',
         device='cpu',
         dtype=np.complex128,
     ) -> Dict[str, Any]:
@@ -68,7 +60,7 @@ class PauliAlgorithm(BaseAlgorithm):
         })
         start_time = time.time()
         self.log("Stage 1: Validating and normalizing target state")
-        result = PauliAlgorithm.Pauli(psi, int(target_qubits), float(target_error))
+        result = PauliAlgorithm.Pauli(psi, int(target_qubits), float(target_error), backend=backend, device=device, dtype=dtype)
         self.log("Stage 2: Fitting PauliRot weights and building circuit")
         circuit = result.circuit
         self.log("Stage 3: Computing emitted unitary and preparation error")
@@ -195,7 +187,7 @@ class PauliAlgorithm(BaseAlgorithm):
         @property
         def circuit(self) -> Circuit:
             if self._circuit is None:
-                self._run()
+                self._run(backend=self.backend, device=self.device, dtype=self.dtype)
             self._circuit = self._flatten_circuit(self._circuit)
             return self._circuit
 
@@ -203,7 +195,7 @@ class PauliAlgorithm(BaseAlgorithm):
         def total_error(self) -> float:
             if self._total_error is None:
                 if self._evolution_result is None:
-                    self._run()
+                    self._run(backend=self.backend, device=self.device, dtype=self.dtype)
                 prepared_state = np.asarray(self._evolution_result, dtype=np.complex128)[:, 0]
                 self._total_error = PauliAlgorithm._state_vector_error(self.Psi, prepared_state, self.tol)
             return self._total_error
@@ -211,7 +203,7 @@ class PauliAlgorithm(BaseAlgorithm):
         @property
         def evolution_result(self) -> np.ndarray:
             if self._evolution_result is None:
-                self._run()
+                self._run(backend=self.backend, device=self.device, dtype=self.dtype)
             return np.asarray(self._evolution_result, dtype=np.complex128)
 
 
@@ -384,14 +376,17 @@ class PauliAlgorithm(BaseAlgorithm):
         `evolution_result` directly from the emitted circuit matrix.
         """
 
-        def __init__(self, Psi: np.ndarray, target_qubits: int, target_error: float) -> None:
+        def __init__(self, Psi: np.ndarray, target_qubits: int, target_error: float, *, backend, device, dtype) -> None:
             """Initialize the Pauli state-preparation solver."""
+            self.backend = backend
+            self.device = device
+            self.dtype = dtype
             self.weights = np.zeros(0, dtype=np.float64)
             self.pauli_words: tuple[str, ...] = tuple()
             super().__init__('pauli', Psi, target_qubits, target_error)
-            self._run()
+            self._run(backend=backend, device=device, dtype=dtype)
 
-        def _run(self) -> None:
+        def _run(self, *, backend, device, dtype) -> None:
             """Fit PauliRot weights, build the circuit, and cache result fields."""
             self.pauli_words = state_preparation_pauli_words(self.target_qubits)
             self.weights, _ = PauliAlgorithm.find_weights_from_state(
@@ -403,7 +398,7 @@ class PauliAlgorithm(BaseAlgorithm):
             self._circuit = self._flatten_circuit(
                 pauli_state_preparation_circuit(self.weights, self.target_qubits)
             )
-            self._evolution_result = np.asarray(self._circuit.get_matrix(), dtype=np.complex128)
+            self._evolution_result = np.asarray(self._circuit.get_matrix(backend=backend, device=device, dtype=dtype), dtype=np.complex128)
             prepared_state = self._evolution_result[:, 0]
             self._total_error = PauliAlgorithm._state_vector_error(self.Psi, prepared_state, self.tol)
 

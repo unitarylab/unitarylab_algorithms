@@ -28,6 +28,9 @@ for _name in (
 
 import numpy as np
 
+from .utils.plotting import _write_visuals
+from .utils.reporting import print_summary, write_result_json
+
 DEFAULT_NUM_VERTICES = 8
 DEFAULT_MARKED = (2, 5)
 DEFAULT_SHOTS = 128
@@ -258,95 +261,6 @@ class QuantumWalkResult:
         }
 
 
-def _write_visuals(
-    simulation: Any,
-    initial: np.ndarray,
-    probabilities: np.ndarray,
-    samples: np.ndarray,
-    marked: Sequence[int],
-    graph_name: str,
-    output: Path,
-    full: bool,
-) -> dict[str, str]:
-    from unitarylab import Circuit, ClassicalRegister, Register
-    import matplotlib
-
-    output.mkdir(parents=True, exist_ok=True)
-    os.environ.setdefault("MPLCONFIGDIR", str((output / ".matplotlib").resolve()))
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    qubit_count = int(math.log2(len(initial)))
-    qubits = list(range(qubit_count))
-    quantum = Register("q", qubit_count)
-    classical = ClassicalRegister("vertex", qubit_count)
-    overview = Circuit(quantum, classical, name=f"CTQW search: {graph_name}")
-    direction = np.eye(1, len(initial), dtype=complex)[0] - initial
-    direction /= np.linalg.norm(direction)
-    prepare = Circuit(qubit_count, name="Prepare |s_G>")
-    prepare.unitary(
-        np.eye(len(initial)) - 2.0 * np.outer(direction, direction.conj()),
-        target=qubits,
-    )
-    evolve = Circuit(qubit_count, name="U_H(t) = exp(-iHt)")
-    evolve.append(simulation.circuit, target=qubits)
-    overview.append(prepare, target=qubits)
-    overview.append(evolve, target=qubits)
-    overview.measure(quantum[:], classical[:])
-    circuit_path = output / "quantum_walk_circuit.png"
-    overview.draw(filename=str(circuit_path), title=f"CTQW search: {graph_name}")
-    artifacts = {"circuit_diagram": str(circuit_path.resolve())}
-    if full:
-        expanded = output / "quantum_walk_circuit_expanded.png"
-        simulation.circuit.decompose(n=1).draw(
-            filename=str(expanded),
-            title=f"CTQW Hamiltonian simulation gates: {graph_name}",
-        )
-        artifacts["expanded_circuit_diagram"] = str(expanded.resolve())
-
-    vertices = np.arange(len(probabilities))
-    mask = np.isin(vertices, marked)
-    sampled = np.bincount(samples, minlength=len(probabilities))[
-        : len(probabilities)
-    ] / len(samples)
-    figure, axis = plt.subplots(figsize=(9.0, 4.8))
-    axis.bar(
-        vertices[~mask],
-        probabilities[~mask],
-        color="#2563eb",
-        alpha=0.82,
-        label="unmarked vertex",
-    )
-    axis.bar(
-        vertices[mask],
-        probabilities[mask],
-        color="#ef4444",
-        alpha=0.82,
-        label="marked vertex",
-    )
-    axis.plot(
-        vertices,
-        sampled,
-        color="#111827",
-        marker="o",
-        linestyle="none",
-        label="sampled frequency",
-    )
-    axis.set(
-        title=f"Vertex measurement evidence: {graph_name}",
-        xlabel="Vertex",
-        ylabel="Probability",
-        xticks=vertices,
-        ylim=(0.0, min(1.0, max(0.05, float(np.max(probabilities)) * 1.18))),
-    )
-    axis.legend()
-    figure.tight_layout()
-    chart = output / "measurement_distribution.png"
-    figure.savefig(chart, dpi=160)
-    plt.close(figure)
-    artifacts["measurement_chart"] = str(chart.resolve())
-    return artifacts
-
 
 def solve_graph_search(
     adjacency: Adjacency,
@@ -364,9 +278,7 @@ def solve_graph_search(
     diagrams: bool = False,
     full_artifacts: bool = False,
     allow_large: bool = False,
-    backend: str = "numpy",
-    device: str = "cpu",
-    dtype=np.complex128,
+    backend, device, dtype,
 ) -> QuantumWalkResult:
     from unitarylab.library import hamiltonian_simulation
 
@@ -485,9 +397,7 @@ def solve_graph_search(
         final_state,
     )
     if destination is not None:
-        (destination / "result.json").write_text(
-            json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        write_result_json(result, destination)
     return result
 
 
@@ -502,9 +412,7 @@ def run_search(
     evolution_time: float | None = None,
     target_error: float = DEFAULT_TARGET_ERROR,
     simulation_steps: int = DEFAULT_SIMULATION_STEPS,
-    backend: str = "numpy",
-    device: str = "cpu",
-    dtype=np.complex128,
+    backend, device, dtype,
 ) -> tuple[float, np.ndarray, object]:
     matrix = (
         built_in_graph(num_vertices, graph_type)
@@ -528,22 +436,10 @@ def run_search(
 
 
 def _print_summary(result: QuantumWalkResult, elapsed: float, output: Path) -> None:
-    top = ", ".join(f"{key}:{value}" for key, value in list(result.counts.items())[:6])
-    circuit = result.circuit_summary
-    print(f"""Quantum Walk Search
-Graph: {result.graph_name}; vertices: {result.num_vertices}; marked: {result.marked_vertices}
-Backend: numpy (CPU); method: {result.method}; steps: {result.simulation_steps}
-Success probability: simulated={result.success_probability:.4%}; sampled={result.sampled_success_probability:.4%} ({result.measured_marked_count}/{result.shots})
-Exact reference: {result.exact_probability_at_time:.4%}; simulation error: {result.simulation_probability_error:.4%}
-Most frequent outcomes: {top}
-Circuit: {circuit['num_qubits']} qubits; depth={circuit['depth']}; size={circuit['size']}
-Total runtime (excluding imports): {elapsed:.6f} s
-Result JSON: {(output / 'result.json').resolve()}""")
-    for label, path in result.artifacts.items():
-        print(f"{label}: {path}")
+    print_summary(result, elapsed, output)
 
 
-def main() -> None:
+def main(*, backend, device, dtype) -> None:
     script_dir = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__)
     add = parser.add_argument
@@ -588,39 +484,30 @@ def main() -> None:
         )
     started = perf_counter()
     result = solve_graph_search(
-        adjacency,
-        marked,
-        graph_name=name,
-        gamma=args.gamma,
-        evolution_time=args.evolution_time,
-        method=args.method,
-        target_error=args.target_error,
-        simulation_steps=args.steps,
-        shots=args.shots,
-        seed=args.seed,
-        output_dir=args.output_dir,
-        diagrams=args.diagrams or args.full_artifacts,
-        full_artifacts=args.full_artifacts,
-        allow_large=args.allow_large,
-    )
+        adjacency, 
+        marked, 
+        graph_name=name, 
+        gamma=args.gamma, 
+        evolution_time=args.evolution_time, 
+        method=args.method, 
+        target_error=args.target_error, 
+        simulation_steps=args.steps, 
+        shots=args.shots, 
+        seed=args.seed, 
+        output_dir=args.output_dir, 
+        diagrams=args.diagrams or args.full_artifacts, 
+        full_artifacts=args.full_artifacts, 
+        allow_large=args.allow_large, 
+        backend=backend, 
+        device=device, 
+        dtype=dtype,
+        )
     _print_summary(result, perf_counter() - started, args.output_dir)
     if args.print_json:
         print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
 
 
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    import sys
-
-    _algorithms_dir = os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    )
-    _repository_dir = os.path.dirname(_algorithms_dir)
-    for _path in (_repository_dir, _algorithms_dir):
-        if _path not in sys.path:
-            sys.path.insert(0, _path)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 def _optional_float(value):
@@ -708,8 +595,8 @@ class QuantumWalkSearchAlgorithm(BaseAlgorithm):
         simulation_steps: int = 8,
         shots: int = 128,
         seed: int = 7,
-        backend: str = "numpy",
-        device: str = "cpu",
+        backend: str = 'cpp',
+        device: str = 'cpu',
         dtype=np.complex128,
     ) -> dict[str, Any]:
         """Execute continuous-time quantum-walk search."""
@@ -796,9 +683,6 @@ def test(
     simulation_steps=8,
     shots=128,
     seed=7,
-    backend="numpy",
-    device="cpu",
-    dtype="complex128",
 ):
     """Standard test entry point."""
     algorithm = QuantumWalkSearchAlgorithm(text_mode="legacy")
@@ -814,9 +698,6 @@ def test(
         simulation_steps,
         shots,
         seed,
-        backend,
-        device,
-        np.dtype(dtype).type,
     )
 
 
@@ -832,9 +713,7 @@ if __name__ == "__main__":
     simulation_steps = 8  # [PARAM]
     shots = 128  # [PARAM]
     seed = 7  # [PARAM]
-    backend = "numpy"  # [PARAM]
-    device = "cpu"  # [PARAM]
-    dtype = "complex128"  # [PARAM]
+
     test(
         num_vertices,
         marked,
@@ -847,7 +726,4 @@ if __name__ == "__main__":
         simulation_steps,
         shots,
         seed,
-        backend,
-        device,
-        dtype,
     )

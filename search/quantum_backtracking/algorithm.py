@@ -27,6 +27,9 @@ for _name in (
 
 import numpy as np
 
+from .utils.output import CircuitArtifacts
+from .utils.reporting import write_result_files, print_backtracking_summary
+
 BitPath = tuple[int, ...]
 
 
@@ -698,9 +701,7 @@ class QuantumBacktrackingSolver:
         shots: int = 128,
         seed: int = 7,
         threshold: float = 3.0 / 8.0,
-        backend: str = "numpy",
-        device: str = "cpu",
-        dtype=np.complex128,
+        backend, device, dtype,
     ) -> None:
         _require(phase_bits >= 1, "phase_bits must be positive")
         _require(shots >= 1, "shots must be positive")
@@ -858,29 +859,8 @@ class QuantumBacktrackingSolver:
     def _write_artifacts(
         self, output_dir: Path, *, full_artifacts: bool = False
     ) -> dict[str, str]:
-        output_dir.mkdir(parents=True, exist_ok=True)
-        os.environ.setdefault(
-            "MPLCONFIGDIR", str((output_dir / ".matplotlib").resolve())
-        )
-        artifacts: dict[str, str] = {}
-        warnings: list[str] = []
-
-        def record(key: str, filename: str, circuit: Any, title: str) -> None:
-            path = output_dir / filename
-            circuit.draw(filename=str(path), title=title)
-            artifacts[key] = str(path.resolve())
-
-        def qasm(key: str, filename: str, circuit: Any) -> None:
-            path = output_dir / filename
-            try:
-                circuit.to_qasm_file(str(path), transpile=True)
-            except (TypeError, ValueError) as exc:
-                circuit.to_qasm_file(str(path), transpile=False)
-                warnings.append(
-                    f"{key}: native-basis transpilation failed; exported high-level OpenQASM 3 instead ({type(exc).__name__}: {exc})"
-                )
-            artifacts[key] = str(path.resolve())
-
+        writer = CircuitArtifacts(output_dir)
+        record, qasm = writer.record, writer.qasm
         if self._root_circuits:
             r_a, r_b, walk, controlled, qpe = self._root_circuits
             record(
@@ -925,46 +905,7 @@ class QuantumBacktrackingSolver:
         evidence = next(
             (item for item in self.evidence if item.method == "controlled-W QPE"), None
         )
-        if evidence and evidence.phase_counts:
-            import matplotlib
-
-            matplotlib.use("Agg")
-            import matplotlib.pyplot as plt
-
-            labels = sorted(evidence.phase_counts)
-            values = [evidence.phase_counts[label] for label in labels]
-            figure, axis = plt.subplots(figsize=(10, 4.8))
-            axis.bar(
-                labels,
-                values,
-                color=[
-                    "#ef4444" if label == "0" * self.phase_bits else "#2563eb"
-                    for label in labels
-                ],
-            )
-            axis.axhline(
-                self.shots * self.threshold,
-                color="#111827",
-                linestyle="--",
-                label=f"threshold {self.threshold:.3f} = {self.shots * self.threshold:.1f} counts",
-            )
-            axis.set(
-                title="Root-subtree QPE measurement evidence",
-                xlabel="Phase-register outcome",
-                ylabel="Counts",
-            )
-            axis.tick_params(axis="x", rotation=45)
-            axis.legend()
-            figure.tight_layout()
-            path = output_dir / "qpe_measurement_histogram.png"
-            figure.savefig(path, dpi=160)
-            plt.close(figure)
-            artifacts["measurement_histogram"] = str(path.resolve())
-        if warnings:
-            path = output_dir / "qasm_export_warnings.txt"
-            path.write_text("\n".join(warnings) + "\n", encoding="utf-8")
-            artifacts["qasm_export_warnings"] = str(path.resolve())
-        return artifacts
+        return writer.finish(evidence, self.phase_bits, self.shots, self.threshold)
 
     def solve(
         self, output_dir: str | Path | None = None, *, full_artifacts: bool = False
@@ -999,83 +940,16 @@ class QuantumBacktrackingSolver:
 
 
 def _write_result_files(result: SolveResult, output_dir: Path) -> None:
-    output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "result.json").write_text(
-        json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    evidence = [
-        f"- prefix `{item.prefix}` — {item.method}: exists=`{item.exists}`, P(phase=0)=`{item.zero_phase_probability}`, zero count=`{item.zero_phase_count}/{item.shots}`"
-        for item in result.evidence
-    ]
-    artifacts = [f"- {key}: `{value}`" for key, value in result.artifacts.items()]
-    report = [
-        f"# Quantum Backtracking Report: {result.problem}",
-        "",
-        f"- Exists: `{result.exists}`",
-        f"- Solution path: `{result.solution_path}`",
-        f"- Business assignment: `{result.solution_assignment}`",
-        "",
-        "## Measurement evidence",
-        "",
-        *evidence,
-        "",
-        "## Resource report",
-        "",
-        "```json",
-        json.dumps(result.resource_report, ensure_ascii=False, indent=2),
-        "```",
-        "",
-        "## Circuit artifacts",
-        "",
-        *artifacts,
-    ]
-    (output_dir / "report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+    write_result_files(result, output_dir)
 
 
 def _print_backtracking_summary(
     result: SolveResult, *, load_seconds: float, solve_seconds: float, output_dir: Path
 ) -> None:
-    root = next(
-        (
-            item
-            for item in result.evidence
-            if not item.prefix and item.method == "controlled-W QPE"
-        ),
-        None,
-    )
-    assignment = json.dumps(result.solution_assignment, ensure_ascii=False)
-    print(f"""Quantum Backtracking Search
-Problem: {result.problem}
-Solution exists: {result.exists}
-Solution path: {result.solution_path}
-Business assignment: {assignment}""")
-    if root:
-        measured = root.zero_phase_count / root.shots
-        print(
-            f"Root QPE evidence: exact P(phase=0)={root.zero_phase_probability:.4%}; sampled={measured:.4%} ({root.zero_phase_count}/{root.shots}); threshold={root.threshold:.4%}"
-        )
-    print(f"Detection records: {len(result.evidence)}")
-    resources = result.resource_report
-    if "W_expanded" in resources:
-        walk = resources["W_expanded"]
-        print(
-            f"Expanded W: {walk['num_qubits']} qubits; depth={walk['depth']}; size={walk['size']}"
-        )
-    if "QPE" in resources:
-        qpe = resources["QPE"]
-        print(
-            f"QPE: {qpe['num_qubits']} qubits; depth={qpe['depth']}; size={qpe['size']}; controlled-W calls={resources['QPE_controlled_W_applications']}"
-        )
-    print(f"Problem loading: {load_seconds:.6f} s")
-    print(f"Solving, sampling and output: {solve_seconds:.6f} s")
-    print(f"Total (excluding imports): {load_seconds + solve_seconds:.6f} s")
-    print(f"Result JSON: {(output_dir / 'result.json').resolve()}")
-    print(f"Readable report: {(output_dir / 'report.md').resolve()}")
-    for label, path in result.artifacts.items():
-        print(f"{label}: {path}")
+    print_backtracking_summary(result, load_seconds=load_seconds, solve_seconds=solve_seconds, output_dir=output_dir)
 
 
-def main() -> None:
+def main(*, backend, device, dtype) -> None:
     script_dir = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1105,13 +979,7 @@ def main() -> None:
     started = perf_counter()
     problem = problem_from_dict(json.loads(args.problem.read_text(encoding="utf-8")))
     loaded = perf_counter()
-    solver = QuantumBacktrackingSolver(
-        problem,
-        phase_bits=args.phase_bits,
-        shots=args.shots,
-        seed=args.seed,
-        threshold=args.threshold,
-    )
+    solver = QuantumBacktrackingSolver(problem, phase_bits=args.phase_bits, shots=args.shots, seed=args.seed, threshold=args.threshold, backend=backend, device=device, dtype=dtype)
     result = solver.solve(
         args.output_dir if args.diagrams or args.full_artifacts else None,
         full_artifacts=args.full_artifacts,
@@ -1128,19 +996,7 @@ def main() -> None:
         print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
 
 
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    import sys
-
-    _algorithms_dir = os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    )
-    _repository_dir = os.path.dirname(_algorithms_dir)
-    for _path in (_repository_dir, _algorithms_dir):
-        if _path not in sys.path:
-            sys.path.insert(0, _path)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 DEFAULT_PROBLEM = {
@@ -1183,8 +1039,8 @@ class QuantumBacktrackingAlgorithm(BaseAlgorithm):
         shots: int = 128,
         seed: int = 7,
         threshold: float = 0.375,
-        backend: str = "numpy",
-        device: str = "cpu",
+        backend: str = 'cpp',
+        device: str = 'cpu',
         dtype=np.complex128,
     ) -> dict[str, Any]:
         """Run quantum backtracking on a CNF or prefix-constraint problem."""
@@ -1247,7 +1103,7 @@ def test(
     shots=128,
     seed=7,
     threshold=0.375,
-    backend="numpy",
+    backend="cpp",
     device="cpu",
     dtype="complex128",
 ):
@@ -1265,7 +1121,7 @@ if __name__ == "__main__":
     shots = 128  # [PARAM]
     seed = 7  # [PARAM]
     threshold = 0.375  # [PARAM]
-    backend = "numpy"  # [PARAM]
+    backend = "cpp"  # [PARAM]
     device = "cpu"  # [PARAM]
     dtype = "complex128"  # [PARAM]
     test(problem_json, phase_bits, shots, seed, threshold, backend, device, dtype)

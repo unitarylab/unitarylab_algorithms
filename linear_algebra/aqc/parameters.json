@@ -1,43 +1,11 @@
 {
-    "title": "AQC",
-    "description": "Discrete adiabatic quantum linear system solver (QLSP). Solves Ax = b via a Trotterized discrete adiabatic evolution with system qubits and ancillary qubits.",
-    "tags": [
-        "Linear Solver",
-        "Adiabatic Evolution",
-        "QLSP",
-        "Trotterization"
-    ],
-    "tab": "Linear Algebra",
-    "params": [
-        {
-            "max": 6,
-            "min": 1,
-            "help": "Number of system qubits n, determining the linear system dimension N = 2^n. Larger values increase circuit depth significantly (n > 6 is impractical).",
-            "name": "n",
-            "value": "2",
-            "pattern": "^[1-6]$",
-            "description": "System qubits (n)",
-            "info": "请输入 1-6 的整数，系统量子比特数，矩阵维度 N=2^n"
-        },
-        {
-            "max": 2000,
-            "min": 0,
-            "help": "Number of discrete adiabatic evolution steps. Set to 0 for auto-selection based on condition number (T ≈ 10·κ). An explicit value must be even and no smaller than the recommended value calculated for n. Supported range: 0-2000.",
-            "name": "T",
-            "value": "0",
-            "pattern": "^(0|[2468]|[1-9]\\d*[02468])$",
-            "description": "Adiabatic steps (0=auto)",
-            "info": "请输入 0 或不超过 2000 的正偶数。0 表示按 T≈10·κ 自动选择；显式值不得低于当前 n 对应的推荐步数"
-        },
-        {
-            "max": 5.0,
-            "min": 1.01,
-            "help": "Adiabatic schedule parameter p controlling the evolution rate. Must be > 1. Default 1.4 provides a good balance between accuracy and speed.",
-            "name": "p",
-            "value": "1.4",
-            "pattern": "^\\d+(\\.\\d+)?$",
-            "description": "Schedule parameter (p)",
-            "info": "请输入 >1 的浮点数，默认 1.4。控制绝热演化速率"
-        }
-    ]
+  "title": "AQC-QSVT Linear Solver",
+  "description": "Discrete adiabatic quantum linear solver followed by coherent QSVT filtering for a deterministic Ax=b demonstration problem.",
+  "tags": ["Linear Solver", "Adiabatic Evolution", "QSVT", "QLSP"],
+  "tab": "Linear Algebra",
+  "params": [
+    {"name": "n", "value": "2", "description": "System qubits (n)", "help": "The generated demonstration system has dimension N=2^n. Statevector simulation and QSVT depth grow rapidly with n.", "pattern": "^[1-6]$", "min": 1, "max": 6, "info": "输入 1 到 6 的整数；演示线性系统维度为 N=2^n。"},
+    {"name": "T", "value": "0", "description": "AQC steps (0=auto)", "help": "Set 0 to use T=max(4, 2*ceil(kappa)). An explicit value must be an even integer at least 2.", "pattern": "^(?:0|[2468]|[1-9][0-9]*[02468])$", "min": 0, "info": "0 表示自动选择 T=max(4, 2*ceil(κ))。手动输入时必须是大于等于 2 的偶数。"},
+    {"name": "p", "value": "1.4", "description": "AQC schedule parameter (p)", "help": "Positive adiabatic schedule parameter greater than 1. Default: 1.4.", "pattern": "^\\d+(\\.\\d+)?$", "min": 1.0000000000000002, "info": "输入大于 1 的浮点数；默认值 1.4。"}
+  ]
 }

@@ -12,14 +12,7 @@ import os
 import sys
 import numpy as np
 
-try:
-    from ..base import BaseAlgorithm, create_algorithm_logger
-except ImportError:
-    # 单独运行时，将 app/algorithms 目录加入 sys.path，使 base 模块可被找到
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from base import BaseAlgorithm, create_algorithm_logger
+from ..base import BaseAlgorithm, create_algorithm_logger
 
 # 使用非交互式后端，避免服务器端显示问题
 import matplotlib
@@ -42,7 +35,7 @@ class AdvectionEquationAlgorithm(BaseAlgorithm):
     # 主入口
     # ==========================================================
 
-    def run(self, params = None, algo_dir: str = None, backend='torch', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
+    def run(self, params = None, algo_dir: str = None, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
 
         
         """
@@ -183,7 +176,7 @@ class AdvectionEquationAlgorithm(BaseAlgorithm):
     # Trotter 求解
     # ==========================================================
 
-    def _solve_trotter(self, eq: Equation, backend='torch', device='cpu', dtype=np.complex128):
+    def _solve_trotter(self, eq: Equation, *, backend, device, dtype):
 
         from unitarylab.library.equation.schrodingerization import schro_trotter as schro
         from unitarylab.library.equation.differential_operator import TDiff

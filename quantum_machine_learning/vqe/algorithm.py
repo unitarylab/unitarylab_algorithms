@@ -2,20 +2,12 @@ import time
 import os
 import numpy as np
 import torch
-import matplotlib.pyplot as plt
+from .utils.plotting import plot_convergence
 from scipy.optimize import minimize
 from typing import Dict, Any, List, Optional
 
 from unitarylab import Circuit
-try:
-    from ...algo_base import BaseAlgorithm
-except ImportError:
-    # 单独运行时，将上级目录加入 sys.path，使 base 模块可被找到
-    import sys
-    _algorithms_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if _algorithms_dir not in sys.path:
-        sys.path.insert(0, _algorithms_dir)
-    from algo_base import BaseAlgorithm
+from ...algo_base import BaseAlgorithm
 
 
 class VQEAlgorithm(BaseAlgorithm):
@@ -29,9 +21,6 @@ class VQEAlgorithm(BaseAlgorithm):
         os.makedirs(algo_dir, exist_ok=True)
 
         super().__init__(name="VQE Algorithm", prefix="VQE", text_mode=text_mode, algo_dir=algo_dir)
-        self.backend = 'torch'
-        self.device = 'cpu'
-        self.dtype = np.complex128
         
     def _validate_hamiltonian(self, hamiltonian: np.ndarray) -> tuple[np.ndarray, int]:
         h = np.asarray(hamiltonian, dtype=np.complex128)
@@ -112,8 +101,7 @@ class VQEAlgorithm(BaseAlgorithm):
         max_iter: int = 150,
         seed: int = 7,
         hamiltonian: Optional[np.ndarray] = None,
-        normalize: bool = True, backend='torch', device='cpu', dtype=np.complex128
-    ) -> Dict[str, Any]:
+        normalize: bool = True, backend='cpp', device='cpu', dtype=np.complex128) -> Dict[str, Any]:
         """Run VQE on a user-provided Hermitian Hamiltonian or a random Hermitian example."""
         self.backend = backend
         self.device = device
@@ -180,9 +168,7 @@ class VQEAlgorithm(BaseAlgorithm):
         circuit_path = self.save_circuit(qc_draw, "VQE_Circuit.svg")
         filename = os.path.abspath(os.path.join(self.algo_dir, "VQE_Convergence.svg"))
 
-        plt.figure(figsize=(6, 4)); plt.plot(history, color='#9b59b6', lw=2)
-        plt.title("Energy Convergence")
-        plt.savefig(filename); plt.close()
+        plot_convergence(history, filename)
         self.log(f"    Result plot saved to: {filename}")
 
         return self._build_return_dict(True, circuit_path, filename, qc_draw)
